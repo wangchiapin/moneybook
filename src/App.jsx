@@ -661,6 +661,7 @@ export default function App() {
             incomeDraft={incomeDraft} setIncomeDraft={setIncomeDraft}
             getIncomeAmount={getIncomeAmount} saveIncome={saveIncome}
             onEdit={(entry) => setEditingExpense(entry)}
+            editOpen={!!editingExpense}
             monthlyNotes={monthlyNotes} addMonthlyNote={addMonthlyNote}
             updateMonthlyNote={updateMonthlyNote} deleteMonthlyNote={deleteMonthlyNote}
             categoryLockUnlocked={statsUnlocked} onUnlockCategoryLock={verifyStatsPassword}

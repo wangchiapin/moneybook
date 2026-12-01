@@ -1,11 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Trash2, PiggyBank, Pencil, Check, StickyNote, Plus, RefreshCw } from "lucide-react";
 import { INK, GOOD, STAMP, SYNCED_INCOME_SOURCE_ID, fmt, dateLabel, monthKeyOf } from "./lib.js";
 import { CatDot, Tile, PasswordGate } from "./components.jsx";
+import CategoryDetail, { categoryEntries } from "./CategoryDetail.jsx";
 
 export default function LedgerTab({
   expenses, incomes, categories, catMap, incomeSources, monthStats, viewMonth,
-  confirmDeleteId, setConfirmDeleteId, deleteExpense, onEdit,
+  confirmDeleteId, setConfirmDeleteId, deleteExpense, onEdit, editOpen,
   editingIncomeSrc, setEditingIncomeSrc, incomeDraft, setIncomeDraft,
   getIncomeAmount, saveIncome,
   monthlyNotes, addMonthlyNote, updateMonthlyNote, deleteMonthlyNote,
@@ -24,6 +25,21 @@ export default function LedgerTab({
     }));
   }, [expenses, viewMonth]);
 
+  // 分類明細浮動視窗：記住目前點開的是哪個分類（null = 沒開）。
+  const [openCatId, setOpenCatId] = useState(null);
+  const categoryColRef = useRef(null);
+  const openCat = categoryLockUnlocked ? categories.find((c) => c.id === openCatId) : null;
+
+  // 點視窗和分類清單以外的地方就收起來；編輯視窗開著時不算，改完回來明細還在。
+  useEffect(() => {
+    if (openCatId === null || editOpen) return;
+    const closeOutside = (e) => {
+      if (!categoryColRef.current?.contains(e.target)) setOpenCatId(null);
+    };
+    document.addEventListener("click", closeOutside, true);
+    return () => document.removeEventListener("click", closeOutside, true);
+  }, [openCatId, editOpen]);
+
   const notesForMonth = useMemo(
     () => (monthlyNotes || []).filter((n) => n.month === viewMonth).sort((a, b) => a.createdAt - b.createdAt),
     [monthlyNotes, viewMonth]
@@ -36,6 +52,8 @@ export default function LedgerTab({
         .ledger-3col .col-entries { order: 1; }
         .ledger-3col .col-category { order: 2; }
         .ledger-3col .col-income { order: 3; }
+        .category-row:hover { background: #F6F1E6 !important; }
+        .category-row[aria-expanded="true"] { background: #EDE4CE !important; }
         @media (min-width: 760px) {
           .ledger-3col { display: grid; grid-template-columns: 1fr 1.3fr 1fr; align-items: start; }
           .ledger-3col .col-category { order: 1; }
@@ -72,7 +90,7 @@ export default function LedgerTab({
       </div>
 
       <div className="ledger-3col">
-        <div className="col-category" style={{ background: "#fff", borderRadius: 16, padding: 14, border: "1px solid #ECE1C9" }}>
+        <div className="col-category" ref={categoryColRef} style={{ position: "relative", background: "#fff", borderRadius: 16, padding: 14, border: "1px solid #ECE1C9" }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: "#8A8072", marginBottom: 10, letterSpacing: 1 }}>分類明細</div>
           <PasswordGate
             unlocked={categoryLockUnlocked}
@@ -80,19 +98,30 @@ export default function LedgerTab({
             compact
             message="分類明細已鎖定，請輸入密碼查看"
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", flexDirection: "column" }}>
               {categories.map((c) => (
-                <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
+                <button key={c.id} type="button" className="category-row" aria-expanded={openCatId === c.id}
+                  onClick={() => setOpenCatId((id) => (id === c.id ? null : c.id))}
+                  style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, background: "transparent", border: "none", borderRadius: 8, padding: "4px 6px", margin: "0 -6px", cursor: "pointer" }}>
                   <span style={{ display: "flex", alignItems: "center", gap: 6, color: "#5C5343" }}>
                     <CatDot color={c.color} /> {c.name}
                   </span>
                   <span style={{ fontFamily: "'JetBrains Mono', monospace", color: monthStats.categoryTotals[c.id] ? INK : "#C9BFA9" }}>
                     {fmt(monthStats.categoryTotals[c.id])}
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           </PasswordGate>
+          {openCat && (
+            <CategoryDetail
+              category={openCat}
+              items={categoryEntries(expenses, viewMonth, openCat.id)}
+              anchorRef={categoryColRef}
+              onEdit={onEdit}
+              onClose={() => setOpenCatId(null)}
+            />
+          )}
         </div>
 
         <div className="col-entries lg-scroll" style={{ background: "#fff", borderRadius: 16, padding: 14, border: "1px solid #ECE1C9", maxHeight: 560, overflowY: "auto" }}>
