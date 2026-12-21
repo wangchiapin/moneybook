@@ -1,9 +1,9 @@
 // ===== Firebase 專案 moneybook-50481 的 Firestore 規則（整份貼上取代）=====
-// 連接的 repo：moneybook、all-moneybook、huimoney、cadadiaunosminutos、generador-de-ejercicios、travelaccount、timetree-sync、diario-de-chino（學生頁與老師後台）。最後更新：2026-11-18 15:29（加 portal 第十二批：問卷公開連結 svPublic、svResp）
+// 連接的 repo：moneybook、all-moneybook、huimoney、cadadiaunosminutos、generador-de-ejercicios、travelaccount、timetree-sync、diario-de-chino（學生頁與老師後台）。最後更新：2026-12-21 12:35（學生頁：新增 lessonSums，課後摘要）
 // 變更紀錄（只留最新 3 筆，新的放最上面；每次改規則都要寫日期＋時間）：
-//   - 2026-11-18 15:29 新增 portal/{tid}/svPublic（問卷公開版：任何人拿到連結可讀「一份」、不能列出全部，只有老師能寫）和 portal/{tid}/svResp（公開連結的回覆：任何人只能新增一筆，要有名字、答案格式檢查，而且那份問卷必須是開放中；老師讀、改、刪）。其他規則沒改
-//   - 2026-11-18 15:05 新增 portal/{tid}/surveys、svRounds（問卷與發布紀錄，老師專用）和 portal/{tid}/students/{sid}/sv/{rid}（發給學生的問卷：學生只讀自己的；只能改 answers、status、submittedAt，而且只有還沒交時可以改）。其他規則沒改
-//   - 2026-11-16 09:50 新增 billInbox/{uid}/items（生活帳本收件匣：網頁可讀、可刪；寫入只有收件機器人用服務帳戶，不受規則限制）。其他規則沒改
+//   - 2026-12-21 12:35 新增 portal/{tid}/students/{sid}/lessonSums/{id}（課後摘要）：學生只能讀自己那一份，只有老師能新增、修改、刪除；內容有檢查（date 是文字、points 最多 12 個、vocab 最多 60 個）。其他規則沒改
+//   - 2026-12-21 07:58 新增 portal/{tid}/goals/{sid}（學生的學習目標）：學生只能讀寫自己那一份，欄位只能是 v、text、updatedAt，text 必須是字串、最多 200 字（網頁限制 120）；老師可讀、寫、刪。其他規則沒改
+//   - 2026-12-11 10:50 學生群組：portal/{tid}/wall 的讀取和新增，多檢查 members/{電子郵件} 的 wall 欄位（false 就擋）。其他規則沒改
 // portal/ 底下每一段的說明，另外寫在 diario-de-chino repo 的 moneybook-50481-portal-rules.txt。
 rules_version = '2';
 service cloud.firestore {
@@ -228,11 +228,13 @@ service cloud.firestore {
       allow read: if request.auth != null && (
         request.auth.uid == tid ||
         (request.auth.token.email_verified == true &&
-         exists(/databases/$(database)/documents/portal/$(tid)/members/$(request.auth.token.email))));
+         exists(/databases/$(database)/documents/portal/$(tid)/members/$(request.auth.token.email)) &&
+         get(/databases/$(database)/documents/portal/$(tid)/members/$(request.auth.token.email)).data.get('wall', true) == true));
       allow create: if request.auth != null && (
         request.auth.uid == tid ||
         (request.auth.token.email_verified == true &&
          exists(/databases/$(database)/documents/portal/$(tid)/members/$(request.auth.token.email)) &&
+         get(/databases/$(database)/documents/portal/$(tid)/members/$(request.auth.token.email)).data.get('wall', true) == true &&
          request.resource.data.keys().hasOnly(['sid', 'name', 'text', 'ts']) &&
          request.resource.data.sid == get(/databases/$(database)/documents/portal/$(tid)/members/$(request.auth.token.email)).data.sid &&
          request.resource.data.name == get(/databases/$(database)/documents/portal/$(tid)/members/$(request.auth.token.email)).data.name &&
@@ -332,6 +334,32 @@ service cloud.firestore {
         && request.resource.data.ts is number
         && request.resource.data.ts > request.time.toMillis() - 86400000 && request.resource.data.ts < request.time.toMillis() + 86400000
         && get(/databases/$(database)/documents/portal/$(tid)/svPublic/$(request.resource.data.rid)).data.open == true;
+    }
+    // 學習目標：學生自己寫的「Tu meta」。學生只能讀寫自己那一份（信箱已驗證、就是對照表裡這位學生）；欄位只能是 v、text、updatedAt；text 是字串、最多 200 字。學生清空是存空字串，不能刪；老師可讀、寫、刪。
+    match /portal/{tid}/goals/{sid} {
+      allow read: if request.auth != null && (
+        request.auth.uid == tid ||
+        (request.auth.token.email_verified == true &&
+         get(/databases/$(database)/documents/portal/$(tid)/roster/$(sid)).data.email == request.auth.token.email));
+      allow create, update: if request.auth != null && (
+        request.auth.uid == tid ||
+        (request.auth.token.email_verified == true &&
+         get(/databases/$(database)/documents/portal/$(tid)/roster/$(sid)).data.email == request.auth.token.email &&
+         request.resource.data.keys().hasOnly(['v', 'text', 'updatedAt']) &&
+         request.resource.data.text is string && request.resource.data.text.size() <= 200));
+      allow delete: if request.auth != null && request.auth.uid == tid;
+    }
+    // 課後摘要：老師發作業時一起發給學生的「這堂課學了什麼」。學生只讀自己那一份；只有老師能寫（刪練習單、收回作業都不會動到它）。
+    match /portal/{tid}/students/{sid}/lessonSums/{id} {
+      allow read: if request.auth != null && (
+        request.auth.uid == tid ||
+        (request.auth.token.email_verified == true &&
+         get(/databases/$(database)/documents/portal/$(tid)/roster/$(sid)).data.email == request.auth.token.email));
+      allow create, update: if request.auth != null && request.auth.uid == tid
+        && request.resource.data.date is string
+        && request.resource.data.points is list && request.resource.data.points.size() <= 12
+        && request.resource.data.vocab is list && request.resource.data.vocab.size() <= 60;
+      allow delete: if request.auth != null && request.auth.uid == tid;
     }
   }
 }
