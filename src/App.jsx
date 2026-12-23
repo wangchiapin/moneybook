@@ -23,6 +23,7 @@ import StatsTab from "./StatsTab.jsx";
 import ChartsTab from "./ChartsTab.jsx";
 import SearchTab from "./SearchTab.jsx";
 import AddExpenseSheet from "./AddExpenseSheet.jsx";
+import CopyExpenseSheet from "./CopyExpenseSheet.jsx";
 import QuickNoteSheet from "./QuickNoteSheet.jsx";
 import SettingsModal from "./SettingsModal.jsx";
 import { sortInbox } from "./billInbox.js";
@@ -153,6 +154,8 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [settingsSection, setSettingsSection] = useState("categories");
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [copyingExpense, setCopyingExpense] = useState(null);
+  const [copiedMsg, setCopiedMsg] = useState("");
   const [editingIncomeSrc, setEditingIncomeSrc] = useState(null);
   const [incomeDraft, setIncomeDraft] = useState("");
   const [saveError, setSaveError] = useState(false);
@@ -394,6 +397,14 @@ export default function App() {
     setExpenses(next);
     persistExpenses(next);
     setShowAdd(false);
+  };
+  const copyExpense = (entries) => {
+    const next = [...expensesRef.current, ...entries.map((entry) => ({ id: genId(), ...entry }))];
+    setExpenses(next);
+    persistExpenses(next);
+    setCopyingExpense(null);
+    setCopiedMsg(`已複製 ${entries.length} 筆`);
+    setTimeout(() => setCopiedMsg(""), 2000);
   };
   const deleteExpense = (id) => {
     const next = expensesRef.current.filter((e) => e.id !== id);
@@ -661,7 +672,8 @@ export default function App() {
             incomeDraft={incomeDraft} setIncomeDraft={setIncomeDraft}
             getIncomeAmount={getIncomeAmount} saveIncome={saveIncome}
             onEdit={(entry) => setEditingExpense(entry)}
-            editOpen={!!editingExpense}
+            onCopy={(entry) => { setConfirmDeleteId(null); setCopyingExpense(entry); }}
+            editOpen={!!editingExpense || !!copyingExpense}
             monthlyNotes={monthlyNotes} addMonthlyNote={addMonthlyNote}
             updateMonthlyNote={updateMonthlyNote} deleteMonthlyNote={deleteMonthlyNote}
             categoryLockUnlocked={statsUnlocked} onUnlockCategoryLock={verifyStatsPassword}
@@ -712,6 +724,16 @@ export default function App() {
           onClose={() => { setShowAdd(false); setEditingExpense(null); }}
           onSubmit={(patch, id) => (id ? updateExpense(id, patch) : addExpense(patch))}
         />
+      )}
+      {copyingExpense && (
+        <CopyExpenseSheet
+          source={copyingExpense} expenses={expenses}
+          category={catMap[copyingExpense.category] || { name: copyingExpense.category || "未分類", color: "#999" }}
+          onClose={() => setCopyingExpense(null)} onSubmit={copyExpense}
+        />
+      )}
+      {copiedMsg && (
+        <div role="status" style={{ position: "fixed", bottom: 96, left: "50%", transform: "translateX(-50%)", background: INK, color: "#fff", borderRadius: 999, padding: "8px 16px", fontSize: 13, zIndex: 40, whiteSpace: "nowrap" }}>{copiedMsg}</div>
       )}
       {showPending && (
         <PendingBillsModal

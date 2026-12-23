@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { INK, STAMP, fmt, dateLabel, monthKeyOf } from "./lib.js";
 import { CatDot } from "./components.jsx";
+import SwipeRow from "./SwipeRow.jsx";
 
 // 跟記帳頁三欄版面同一個斷點：窄於這個寬度時，明細改成蓋在畫面中間。
 const WIDE_QUERY = "(min-width: 760px)";
@@ -44,7 +45,7 @@ function useFitHeight(anchorRef) {
   return height;
 }
 
-export default function CategoryDetail({ category, items, anchorRef, onEdit, onClose }) {
+export default function CategoryDetail({ category, items, anchorRef, onEdit, onCopy, onClose }) {
   const wide = useIsWide();
   const fitHeight = useFitHeight(anchorRef);
   const total = items.reduce((s, e) => s + Number(e.price || 0), 0);
@@ -86,13 +87,12 @@ export default function CategoryDetail({ category, items, anchorRef, onEdit, onC
           const zeroPrice = !(Number(it.price) > 0);
           const pending = it.quickNoteOrigin && (!String(it.item || "").trim() || zeroPrice);
           return (
+            <SwipeRow key={it.id} onCopy={() => onCopy(it)} style={{ flexShrink: 0, borderBottom: i === items.length - 1 ? "none" : "1px solid #EFE7D4" }}>
             <button
-              key={it.id}
               onClick={() => onEdit(it)}
               style={{
                 width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "9px 2px", textAlign: "left",
                 background: pending ? "#FBE4E1" : "transparent", border: "none", cursor: "pointer",
-                borderBottom: i === items.length - 1 ? "none" : "1px solid #EFE7D4",
               }}
             >
               <span style={{ width: 68, flexShrink: 0, fontSize: 12, color: "#8A8072", fontFamily: "'Noto Serif TC', serif" }}>{dateLabel(it.date)}</span>
@@ -108,6 +108,7 @@ export default function CategoryDetail({ category, items, anchorRef, onEdit, onC
               </span>
               <span style={{ flexShrink: 0, fontFamily: "'JetBrains Mono', monospace", fontSize: 14, fontWeight: 600, color: INK }}>${fmt(it.price)}</span>
             </button>
+            </SwipeRow>
           );
         })}
       </div>

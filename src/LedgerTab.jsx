@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Trash2, PiggyBank, Pencil, Check, StickyNote, Plus, RefreshCw } from "lucide-react";
 import { INK, GOOD, STAMP, SYNCED_INCOME_SOURCE_ID, fmt, dateLabel, monthKeyOf } from "./lib.js";
 import { CatDot, Tile, PasswordGate } from "./components.jsx";
+import SwipeRow from "./SwipeRow.jsx";
 import CategoryDetail, { categoryEntries } from "./CategoryDetail.jsx";
 
 export default function LedgerTab({
   expenses, incomes, categories, catMap, incomeSources, monthStats, viewMonth,
-  confirmDeleteId, setConfirmDeleteId, deleteExpense, onEdit, editOpen,
+  confirmDeleteId, setConfirmDeleteId, deleteExpense, onEdit, onCopy, editOpen,
   editingIncomeSrc, setEditingIncomeSrc, incomeDraft, setIncomeDraft,
   getIncomeAmount, saveIncome,
   monthlyNotes, addMonthlyNote, updateMonthlyNote, deleteMonthlyNote,
@@ -119,6 +120,7 @@ export default function LedgerTab({
               items={categoryEntries(expenses, viewMonth, openCat.id)}
               anchorRef={categoryColRef}
               onEdit={onEdit}
+              onCopy={onCopy}
               onClose={() => setOpenCatId(null)}
             />
           )}
@@ -143,10 +145,10 @@ export default function LedgerTab({
                 const zeroPrice = !(Number(it.price) > 0);
                 const pending = it.quickNoteOrigin && (!it.category || !String(it.item || "").trim() || !(Number(it.price) > 0));
                 return (
+                  <SwipeRow key={it.id} onCopy={() => onCopy(it)} style={{ borderBottom: "1px solid #EFE7D4" }}>
                   <div
-                    key={it.id}
                     onClick={() => { if (confirming) setConfirmDeleteId(null); else onEdit(it); }}
-                    style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 2px", borderBottom: "1px solid #EFE7D4", cursor: "pointer", background: pending ? "#FBE4E1" : "transparent", borderRadius: pending ? 8 : 0 }}
+                    style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 2px", cursor: "pointer", background: pending ? "#FBE4E1" : "transparent", borderRadius: pending ? 8 : 0 }}
                   >
                     <CatDot color={cat.color} size={9} />
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -166,6 +168,7 @@ export default function LedgerTab({
                       </button>
                     )}
                   </div>
+                  </SwipeRow>
                 );
               })}
             </div>
