@@ -1,9 +1,9 @@
 // ===== Firebase 專案 moneybook-50481 的 Firestore 規則（整份貼上取代）=====
-// 連接的 repo：moneybook、all-moneybook、huimoney、cadadiaunosminutos、generador-de-ejercicios、travelaccount、timetree-sync、diario-de-chino（學生頁與老師後台）。最後更新：2026-12-21 12:35（學生頁：新增 lessonSums，課後摘要）
+// 連接的 repo：moneybook、all-moneybook、huimoney、cadadiaunosminutos、generador-de-ejercicios、travelaccount、timetree-sync、diario-de-chino（學生頁與老師後台）。最後更新：2026-12-24 09:21（學生頁：新增 journey 我的旅程、visits 最後使用時間）
 // 變更紀錄（只留最新 3 筆，新的放最上面；每次改規則都要寫日期＋時間）：
+//   - 2026-12-24 09:21 新增 portal/{tid}/visits/{sid}（學生最後使用時間）：學生只能寫自己那一份、不能讀，欄位只能是 v、at；老師可讀、寫、刪。其他規則沒改
+//   - 2026-12-23 16:34 新增 portal/{tid}/journey/{sid}（我的旅程）：學生只能讀寫自己那一份，欄位只能是 v、avatar、days、chests（開過的寶箱）、updatedAt；老師可讀、寫、刪。其他規則沒改
 //   - 2026-12-21 12:35 新增 portal/{tid}/students/{sid}/lessonSums/{id}（課後摘要）：學生只能讀自己那一份，只有老師能新增、修改、刪除；內容有檢查（date 是文字、points 最多 12 個、vocab 最多 60 個）。其他規則沒改
-//   - 2026-12-21 07:58 新增 portal/{tid}/goals/{sid}（學生的學習目標）：學生只能讀寫自己那一份，欄位只能是 v、text、updatedAt，text 必須是字串、最多 200 字（網頁限制 120）；老師可讀、寫、刪。其他規則沒改
-//   - 2026-12-11 10:50 學生群組：portal/{tid}/wall 的讀取和新增，多檢查 members/{電子郵件} 的 wall 欄位（false 就擋）。其他規則沒改
 // portal/ 底下每一段的說明，另外寫在 diario-de-chino repo 的 moneybook-50481-portal-rules.txt。
 rules_version = '2';
 service cloud.firestore {
@@ -360,6 +360,32 @@ service cloud.firestore {
         && request.resource.data.points is list && request.resource.data.points.size() <= 12
         && request.resource.data.vocab is list && request.resource.data.vocab.size() <= 60;
       allow delete: if request.auth != null && request.auth.uid == tid;
+    }
+    // 我的旅程：學生只讀寫自己那一份（人物、複習日期、開過的寶箱）；老師可讀、寫、刪。
+    match /portal/{tid}/journey/{sid} {
+      allow read: if request.auth != null && (
+        request.auth.uid == tid ||
+        (request.auth.token.email_verified == true &&
+         get(/databases/$(database)/documents/portal/$(tid)/roster/$(sid)).data.email == request.auth.token.email));
+      allow create, update: if request.auth != null && (
+        request.auth.uid == tid ||
+        (request.auth.token.email_verified == true &&
+         get(/databases/$(database)/documents/portal/$(tid)/roster/$(sid)).data.email == request.auth.token.email &&
+         request.resource.data.keys().hasOnly(['v', 'avatar', 'days', 'chests', 'updatedAt']) &&
+         request.resource.data.avatar is map && request.resource.data.avatar.size() <= 5 &&
+         request.resource.data.days is list && request.resource.data.days.size() <= 3000 &&
+         request.resource.data.get('chests', []) is list && request.resource.data.get('chests', []).size() <= 3000));
+      allow delete: if request.auth != null && request.auth.uid == tid;
+    }
+    // 最後使用時間：學生打開學生頁時記下時間。學生只能寫自己那一份、不能讀；只有老師能讀、刪。
+    match /portal/{tid}/visits/{sid} {
+      allow read, delete: if request.auth != null && request.auth.uid == tid;
+      allow create, update: if request.auth != null && (
+        request.auth.uid == tid ||
+        (request.auth.token.email_verified == true &&
+         get(/databases/$(database)/documents/portal/$(tid)/roster/$(sid)).data.email == request.auth.token.email &&
+         request.resource.data.keys().hasOnly(['v', 'at']) &&
+         request.resource.data.at is number));
     }
   }
 }
